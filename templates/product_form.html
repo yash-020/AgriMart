@@ -11,13 +11,16 @@
         <div class="container nav-content">
             <a href="{{ url_for('admin_dashboard') }}" class="logo">Agri-Mart Admin</a>
             <nav>
-                <a href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a>
+                <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+                <a href="{{ url_for('index') }}">View Store</a>
+                <a href="{{ url_for('logout') }}">Logout</a>
             </nav>
         </div>
     </header>
 
     <main class="container form-container">
         <h2>{{ action }} Product</h2>
+
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -25,55 +28,144 @@
                 {% endfor %}
             {% endif %}
         {% endwith %}
-        <form method="POST" enctype="multipart/form-data" class="card-form">
-            <label>Product Name *</label>
-            <input type="text" name="name" required value="{{ product['name'] if product else '' }}" placeholder="e.g., Organic Potatoes">
 
-            <label>Category *</label>
-            <select name="category" required>
-                {% set cats = ['Vegetables', 'Fruits', 'Grains', 'Seeds', 'Fertilizers'] %}
-                {% for c in cats %}
-                    <option value="{{ c }}" {% if product and product['category'] == c %}selected{% endif %}>{{ c }}</option>
+        {% set form_action = url_for('edit_product', product_id=product['id']) if action == 'Edit' and product else url_for('add_product') %}
+        <form method="POST" action="{{ form_action }}" enctype="multipart/form-data" class="card-form">
+            <label for="nameInput">Crop / Product Name *</label>
+            <input
+                type="text"
+                id="nameInput"
+                name="name"
+                required
+                placeholder="e.g., Fresh Organic Tomatoes"
+                value="{{ product['name'] if product else '' }}"
+            >
+
+            <label for="categorySelect">Category *</label>
+            {% set current_cat = product['category'] if product else 'Vegetables' %}
+            <select id="categorySelect" name="category" required>
+                {% for cat in ['Vegetables', 'Fruits', 'Grains', 'Seeds', 'Fertilizers', 'Organic'] %}
+                    <option value="{{ cat }}" {% if current_cat == cat %}selected{% endif %}>{{ cat }}</option>
                 {% endfor %}
             </select>
 
-            <label>Price per Unit (₹) *</label>
-            <input type="number" step="0.01" name="price" required value="{{ product['price'] if product else '' }}" placeholder="e.g., 45.00">
+            <label for="priceInput">Price per Unit (&#8377;) *</label>
+            <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                id="priceInput"
+                name="price"
+                required
+                placeholder="e.g., 40.00"
+                value="{{ product['price'] if product else '' }}"
+            >
 
-            <label>Available Stock *</label>
-            <input type="number" name="stock" required value="{{ product['stock'] if product else '' }}" placeholder="e.g., 100">
+            <label for="stockInput">Available Stock *</label>
+            <input
+                type="number"
+                min="0"
+                id="stockInput"
+                name="stock"
+                required
+                placeholder="e.g., 100"
+                value="{{ product['stock'] if product else '' }}"
+            >
 
-            <label>Unit</label>
-            <select name="unit">
-                {% set units = ['kg', 'quintal', 'dozen', 'bag', 'liter'] %}
-                {% for u in units %}
-                    <option value="{{ u }}" {% if product and product['unit'] == u %}selected{% endif %}>{{ u }}</option>
+            <label for="unitSelect">Unit</label>
+            {% set current_unit = product['unit'] if product and product['unit'] else 'kg' %}
+            <select id="unitSelect" name="unit">
+                {% for u in ['kg', 'quintal', 'dozen', 'bag', 'liter'] %}
+                    <option value="{{ u }}" {% if current_unit == u %}selected{% endif %}>{{ u }}</option>
                 {% endfor %}
             </select>
 
-            <label>Upload Product Photo (JPG, PNG, WEBP)</label>
-            <input type="file" name="image_file" accept="image/*">
+            {% set cur_img = product['image'] if product and product['image'] else '' %}
+            <label for="imageUrlInput">Image URL (recommended on Vercel)</label>
+            <input
+                type="url"
+                id="imageUrlInput"
+                name="image_url"
+                placeholder="https://example.com/crop.jpg"
+                value="{% if cur_img.startswith('http://') or cur_img.startswith('https://') %}{{ cur_img }}{% endif %}"
+            >
 
-            <label>Or Paste Image URL (Optional)</label>
-            <input type="text" name="image_url" value="{{ product['image'] if product and product['image'].startswith('http') else '' }}" placeholder="https://example.com/crop.jpg">
+            <label for="imageFileInput">Or Upload Image File (local development)</label>
+            <input type="file" id="imageFileInput" name="image_file" accept="image/*">
 
-            {% if product and product['image'] %}
-                <div class="current-photo-preview">
-                    <span class="muted-text">Current Photo:</span>
-                    {% if product['image'].startswith('http://') or product['image'].startswith('https://') %}
-                        <img src="{{ product['image'] }}" alt="{{ product['name'] }}" class="thumb-img">
-                    {% else %}
-                        <img src="{{ url_for('static', filename=product['image']) }}" alt="{{ product['name'] }}" class="thumb-img">
-                    {% endif %}
-                </div>
-            {% endif %}
+            <div style="margin: 12px 0;">
+                <span class="muted-text" style="display:block; margin-bottom:6px;">Image Preview:</span>
+                {% if cur_img.startswith('http://') or cur_img.startswith('https://') %}
+                    <img
+                        id="imgPreview"
+                        src="{{ cur_img }}"
+                        alt="Product Image Preview"
+                        class="thumb-img"
+                        style="max-width:160px; max-height:160px; object-fit:cover; border-radius:8px;"
+                    >
+                {% elif cur_img %}
+                    <img
+                        id="imgPreview"
+                        src="{{ url_for('static', filename=cur_img) }}"
+                        alt="Product Image Preview"
+                        class="thumb-img"
+                        style="max-width:160px; max-height:160px; object-fit:cover; border-radius:8px;"
+                    >
+                {% else %}
+                    <img
+                        id="imgPreview"
+                        src=""
+                        alt="Product Image Preview"
+                        class="thumb-img"
+                        style="max-width:160px; max-height:160px; object-fit:cover; border-radius:8px; display:none;"
+                    >
+                {% endif %}
+            </div>
 
-            <label>Description</label>
-            <textarea name="description" rows="3" placeholder="Product details...">{{ product['description'] if product else '' }}</textarea>
+            <label for="descriptionTextarea">Description</label>
+            <textarea
+                id="descriptionTextarea"
+                name="description"
+                rows="3"
+                placeholder="Harvest date, quality details..."
+            >{{ product['description'] if product and product['description'] else '' }}</textarea>
 
-            <button type="submit" class="btn-primary full-width">Save Product</button>
+            <button type="submit" class="btn-primary full-width">
+                {{ 'Save Changes' if action == 'Edit' else 'Publish Product' }}
+            </button>
         </form>
     </main>
+
     <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script>
+        (function () {
+            const urlInput = document.getElementById("imageUrlInput");
+            const fileInput = document.getElementById("imageFileInput");
+            const previewImg = document.getElementById("imgPreview");
+
+            if (urlInput && previewImg) {
+                urlInput.addEventListener("input", function () {
+                    const val = urlInput.value.trim();
+                    if (val.startsWith("http://") || val.startsWith("https://")) {
+                        previewImg.src = val;
+                        previewImg.style.display = "inline-block";
+                    } else if (!val) {
+                        previewImg.style.display = "none";
+                        previewImg.removeAttribute("src");
+                    }
+                });
+            }
+
+            if (fileInput && previewImg) {
+                fileInput.addEventListener("change", function () {
+                    const file = fileInput.files && fileInput.files[0];
+                    if (file) {
+                        previewImg.src = URL.createObjectURL(file);
+                        previewImg.style.display = "inline-block";
+                    }
+                });
+            }
+        })();
+    </script>
 </body>
 </html>
