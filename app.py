@@ -40,6 +40,32 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+def _rows_to_dicts(cursor, rows):
+    if not rows or not getattr(cursor, "description", None):
+        return rows
+    columns = [col[0] for col in cursor.description]
+    result = []
+    for row in rows:
+        if isinstance(row, sqlite3.Row) or isinstance(row, dict):
+            result.append(row)
+        else:
+            result.append(dict(zip(columns, row)))
+    return result
+
+
+def fetch_one(cursor, query, params=()):
+    cursor.execute(query, params)
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    converted = _rows_to_dicts(cursor, [row])
+    return converted[0] if converted else None
+
+
+def fetch_all(cursor, query, params=()):
+    cursor.execute(query, params)
+    rows = cursor.fetchall()
+    return _rows_to_dicts(cursor, rows)
 
 def ensure_default_product_images():
     if _is_vercel():
@@ -368,17 +394,19 @@ def register():
             flash("Name, email, and password are required.", "error")
             return redirect(url_for("register"))
 
+        conn = get_db_connection()
+        cursor = conn.cursor()
         try:
-            conn = get_db_connection()
-            conn.execute(
+            cursor.execute(
                 "INSERT INTO users (name, email, password, role, phone, address) VALUES (?, ?, ?, 'customer', ?, ?)",
                 (name, email, generate_password_hash(password), phone, address),
             )
             conn.commit()
-            user = conn.execute(
-                "SELECT * FROM users WHERE email = ? AND role = 'customer'", (email,)
-            ).fetchone()
-            conn.close()
+            user = fetch_one(
+                cursor,
+                "SELECT * FROM users WHERE email = ? AND role = 'customer'",
+                (email,),
+            )
             if user:
                 session["user_id"] = user["id"]
                 session["user_name"] = user["name"]
@@ -392,6 +420,8 @@ def register():
                 flash("This email is already registered.", "error")
                 return redirect(url_for("register"))
             raise
+        finally:
+            conn.close()
 
     return render_template("register.html")
 
