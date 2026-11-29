@@ -15,6 +15,16 @@ UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
+def get_db_connection():
+    url = os.environ.get("TURSO_DATABASE_URL")
+    token = os.environ.get("TURSO_AUTH_TOKEN")
+    if url and token:
+        return libsql.connect(database=url, auth_token=token)
+    # Fallback for local SQLite development if env vars aren't set
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    return conn
+
 
 def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -444,6 +454,13 @@ def logout():
     session.clear()
     flash("Logged out successfully.", "info")
     return redirect(url_for("index"))
+
+@app.route("/admin")
+def admin():
+    if session.get("user_role") == "admin":
+        return redirect(url_for("admin_dashboard"))
+
+    return redirect(url_for("admin_login"))
 
 
 @app.route("/admin/login", methods=["GET", "POST"])

@@ -14,4 +14,4 @@ __pycache__/
 
 # Uploaded images (optional: remove if you want default images tracked)
 static/uploads/*
-!static/uploads/.gitkeep
+!static/uploads/.gitkeep    
