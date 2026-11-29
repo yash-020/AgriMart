@@ -1,6 +1,5 @@
 import os
 import sqlite3
-import libsql
 import urllib.request
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
