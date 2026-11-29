@@ -16,6 +16,16 @@ UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
+_db_initialized = False
+
+
+def _is_vercel():
+    return bool(os.environ.get("VERCEL"))
+
+
+def allowed_file(filename):
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
 
 def get_db_connection():
     url = os.environ.get("TURSO_DATABASE_URL", "").strip()
@@ -26,23 +36,14 @@ def get_db_connection():
             return libsql.connect(url, auth_token=token)
         return libsql.connect(url)
 
-    # Local fallback when TURSO_DATABASE_URL is not set
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def allowed_file(filename):
-    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
-
-
-def get_db_connection():
-    conn = sqlite3.connect(DB_NAME)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
 def ensure_default_product_images():
+    if _is_vercel():
+        return
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     defaults = {
         "tomatoes.jpg": "https://images.unsplash.com/photo-1546470427-227c7369a9b4?auto=format&fit=crop&w=600&q=80",
@@ -75,9 +76,11 @@ def ensure_default_product_images():
                 pass
 
 
-def init_db():
-    ensure_default_product_images()
-    conn = get_db_connection()
+def ensure_tables_if_not_present(conn=None):
+    own_conn = conn is None
+    if own_conn:
+        conn = get_db_connection()
+
     cursor = conn.cursor()
 
     cursor.execute("""
@@ -105,11 +108,6 @@ def init_db():
         )
     """)
 
-    # Safe column migration if upgrading an older DB
-    cols = [row["name"] for row in cursor.execute("PRAGMA table_info(products)").fetchall()]
-    if "image" not in cols:
-        cursor.execute("ALTER TABLE products ADD COLUMN image TEXT DEFAULT ''")
-
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,12 +124,6 @@ def init_db():
         )
     """)
 
-    order_cols = [row["name"] for row in cursor.execute("PRAGMA table_info(orders)").fetchall()]
-    if "payment_method" not in order_cols:
-        cursor.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'Cash on Delivery (COD)'")
-    if "payment_details" not in order_cols:
-        cursor.execute("ALTER TABLE orders ADD COLUMN payment_details TEXT DEFAULT ''")
-
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS order_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -146,49 +138,86 @@ def init_db():
         )
     """)
 
-    item_cols = [row["name"] for row in cursor.execute("PRAGMA table_info(order_items)").fetchall()]
-    if "product_image" not in item_cols:
-        cursor.execute("ALTER TABLE order_items ADD COLUMN product_image TEXT DEFAULT ''")
+    try:
+        cols = [row[1] for row in cursor.execute("PRAGMA table_info(products)").fetchall()]
+        if "image" not in cols:
+            cursor.execute("ALTER TABLE products ADD COLUMN image TEXT DEFAULT ''")
 
-    admin = cursor.execute("SELECT * FROM users WHERE email = ?", ("admin@agrimart.com",)).fetchone()
+        order_cols = [row[1] for row in cursor.execute("PRAGMA table_info(orders)").fetchall()]
+        if "payment_method" not in order_cols:
+            cursor.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'Cash on Delivery (COD)'")
+        if "payment_details" not in order_cols:
+            cursor.execute("ALTER TABLE orders ADD COLUMN payment_details TEXT DEFAULT ''")
+
+        item_cols = [row[1] for row in cursor.execute("PRAGMA table_info(order_items)").fetchall()]
+        if "product_image" not in item_cols:
+            cursor.execute("ALTER TABLE order_items ADD COLUMN product_image TEXT DEFAULT ''")
+    except Exception:
+        pass
+
+    admin = cursor.execute("SELECT id FROM users WHERE email = ?", ("admin@agrimart.com",)).fetchone()
     if not admin:
         cursor.execute(
             "INSERT INTO users (name, email, password, role, phone, address) VALUES (?, ?, ?, ?, ?, ?)",
             ("Agri-Mart Admin", "admin@agrimart.com", generate_password_hash("admin123"), "admin", "9999999999", "Head Office"),
         )
 
-    sample_products = [
-        ("Fresh Organic Tomatoes", "Vegetables", 35.0, 120, "kg", "uploads/tomatoes.jpg", "Farm-fresh red tomatoes grown without synthetic pesticides."),
-        ("Alphonso Mangoes", "Fruits", 450.0, 50, "dozen", "uploads/mangoes.jpg", "Sweet, naturally ripened Ratnagiri Alphonso mangoes."),
-        ("Basmati Rice (Aged)", "Grains", 95.0, 200, "kg", "uploads/rice.jpg", "Long-grain aromatic basmati rice directly from harvest."),
-        ("Hybrid Wheat Seeds", "Seeds", 60.0, 150, "kg", "uploads/wheat_seeds.jpg", "High-yield disease-resistant certified wheat seeds."),
-        ("Vermicompost Organic Fertilizer", "Fertilizers", 250.0, 80, "bag", "uploads/fertilizer.jpg", "100% organic nutrient-rich soil conditioner (10 kg bag)."),
-        ("Red Onions (Nashik)", "Vegetables", 28.0, 300, "kg", "uploads/onions.jpg", "Freshly harvested quality red onions."),
-        ("Farm Fresh Potatoes", "Vegetables", 24.0, 250, "kg", "uploads/potatoes.jpg", "Clean, grade-A farm potatoes ideal for daily cooking."),
-        ("Organic Red Carrots", "Vegetables", 42.0, 110, "kg", "uploads/carrots.jpg", "Crunchy, sweet farm-harvested red carrots."),
-        ("Fresh Green Spinach (Palak)", "Vegetables", 20.0, 90, "kg", "uploads/spinach.jpg", "Tender leafy green spinach harvested early morning."),
-        ("Robusta Bananas", "Fruits", 48.0, 140, "dozen", "uploads/bananas.jpg", "Naturally ripened farm-fresh bananas."),
-        ("Bhagwa Pomegranates", "Fruits", 130.0, 95, "kg", "uploads/pomegranates.jpg", "Juicy ruby-red pomegranates directly from orchards."),
-        ("Kashmiri Royal Apples", "Fruits", 160.0, 85, "kg", "uploads/apples.jpg", "Crisp, sweet orchard-picked apples."),
-        ("Green Seedless Grapes (Nashik)", "Fruits", 75.0, 110, "kg", "uploads/grapes.jpg", "Fresh export-quality green seedless grapes."),
-        ("Unpolished Toor Dal", "Grains", 135.0, 180, "kg", "uploads/toor_dal.jpg", "Protein-rich farm-processed unpolished pigeon peas."),
-        ("Sweet Corn Hybrid Seeds", "Seeds", 180.0, 70, "kg", "uploads/corn_seeds.jpg", "High-germination hybrid maize/corn seeds for sowing."),
-        ("High-Oil Sunflower Seeds", "Seeds", 140.0, 65, "kg", "uploads/sunflower_seeds.jpg", "Certified sunflower seeds for high crop yield."),
-        ("Neem Cake Organic Fertilizer", "Fertilizers", 320.0, 75, "bag", "uploads/neem_fertilizer.jpg", "Natural pest-repellent organic neem manure (15 kg bag)."),
-        ("Bio-NPK Liquid Fertilizer", "Fertilizers", 290.0, 60, "liter", "uploads/bio_npk.jpg", "Eco-friendly microbial NPK nutrient booster for crops."),
-    ]
-    existing_names = {row["name"] for row in cursor.execute("SELECT name FROM products").fetchall()}
-    for prod in sample_products:
-        if prod[0] not in existing_names:
+    prod_count = cursor.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+    if prod_count == 0:
+        sample_products = [
+            ("Fresh Organic Tomatoes", "Vegetables", 35.0, 120, "kg", "uploads/tomatoes.jpg", "Farm-fresh red tomatoes grown without synthetic pesticides."),
+            ("Alphonso Mangoes", "Fruits", 450.0, 50, "dozen", "uploads/mangoes.jpg", "Sweet, naturally ripened Ratnagiri Alphonso mangoes."),
+            ("Basmati Rice (Aged)", "Grains", 95.0, 200, "kg", "uploads/rice.jpg", "Long-grain aromatic basmati rice directly from harvest."),
+            ("Hybrid Wheat Seeds", "Seeds", 60.0, 150, "kg", "uploads/wheat_seeds.jpg", "High-yield disease-resistant certified wheat seeds."),
+            ("Vermicompost Organic Fertilizer", "Fertilizers", 250.0, 80, "bag", "uploads/fertilizer.jpg", "100% organic nutrient-rich soil conditioner (10 kg bag)."),
+            ("Red Onions (Nashik)", "Vegetables", 28.0, 300, "kg", "uploads/onions.jpg", "Freshly harvested quality red onions."),
+            ("Farm Fresh Potatoes", "Vegetables", 24.0, 250, "kg", "uploads/potatoes.jpg", "Clean, grade-A farm potatoes ideal for daily cooking."),
+            ("Organic Red Carrots", "Vegetables", 42.0, 110, "kg", "uploads/carrots.jpg", "Crunchy, sweet farm-harvested red carrots."),
+            ("Fresh Green Spinach (Palak)", "Vegetables", 20.0, 90, "kg", "uploads/spinach.jpg", "Tender leafy green spinach harvested early morning."),
+            ("Robusta Bananas", "Fruits", 48.0, 140, "dozen", "uploads/bananas.jpg", "Naturally ripened farm-fresh bananas."),
+            ("Bhagwa Pomegranates", "Fruits", 130.0, 95, "kg", "uploads/pomegranates.jpg", "Juicy ruby-red pomegranates directly from orchards."),
+            ("Kashmiri Royal Apples", "Fruits", 160.0, 85, "kg", "uploads/apples.jpg", "Crisp, sweet orchard-picked apples."),
+            ("Green Seedless Grapes (Nashik)", "Fruits", 75.0, 110, "kg", "uploads/grapes.jpg", "Fresh export-quality green seedless grapes."),
+            ("Unpolished Toor Dal", "Grains", 135.0, 180, "kg", "uploads/toor_dal.jpg", "Protein-rich farm-processed unpolished pigeon peas."),
+            ("Sweet Corn Hybrid Seeds", "Seeds", 180.0, 70, "kg", "uploads/corn_seeds.jpg", "High-germination hybrid maize/corn seeds for sowing."),
+            ("High-Oil Sunflower Seeds", "Seeds", 140.0, 65, "kg", "uploads/sunflower_seeds.jpg", "Certified sunflower seeds for high crop yield."),
+            ("Neem Cake Organic Fertilizer", "Fertilizers", 320.0, 75, "bag", "uploads/neem_fertilizer.jpg", "Natural pest-repellent organic neem manure (15 kg bag)."),
+            ("Bio-NPK Liquid Fertilizer", "Fertilizers", 290.0, 60, "liter", "uploads/bio_npk.jpg", "Eco-friendly microbial NPK nutrient booster for crops."),
+        ]
+        for prod in sample_products:
             cursor.execute(
                 "INSERT INTO products (name, category, price, stock, unit, image, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 prod,
             )
 
-    conn.commit()
-    conn.close()
+    if own_conn:
+        conn.commit()
+        conn.close()
 
 
+def init_db():
+    ensure_default_product_images()
+    ensure_tables_if_not_present()
+
+
+@app.before_request
+def _init_db_once():
+    global _db_initialized
+    if not _db_initialized:
+        ensure_default_product_images()
+        ensure_tables_if_not_present()
+        _db_initialized = True
+
+
+def save_uploaded_image(file_storage):
+    if _is_vercel():
+        return ""
+    if file_storage and file_storage.filename and allowed_file(file_storage.filename):
+        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+        safe_name = secure_filename(file_storage.filename)
+        file_storage.save(os.path.join(UPLOAD_FOLDER, safe_name))
+        return f"uploads/{safe_name}"
+    return ""
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -358,9 +387,11 @@ def register():
                 return redirect(url_for("welcome"))
             flash("Registration successful! Please login.", "success")
             return redirect(url_for("login"))
-        except sqlite3.IntegrityError:
-            flash("This email is already registered.", "error")
-            return redirect(url_for("register"))
+        except Exception as exc:
+            if "UNIQUE constraint failed" in str(exc) or isinstance(exc, sqlite3.IntegrityError):
+                flash("This email is already registered.", "error")
+                return redirect(url_for("register"))
+            raise
 
     return render_template("register.html")
 
@@ -432,7 +463,6 @@ def profile():
     )
 
 
-
 @app.route("/profile/delete", methods=["POST"])
 @customer_required
 def delete_profile():
@@ -440,7 +470,6 @@ def delete_profile():
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        # Delete customer's order_items, orders, and user account cleanly
         order_ids = [row["id"] for row in cursor.execute("SELECT id FROM orders WHERE customer_id = ?", (user_id,)).fetchall()]
         for oid in order_ids:
             cursor.execute("DELETE FROM order_items WHERE order_id = ?", (oid,))
@@ -460,6 +489,7 @@ def logout():
     session.clear()
     flash("Logged out successfully.", "info")
     return redirect(url_for("index"))
+
 
 @app.route("/admin")
 def admin():
@@ -541,15 +571,6 @@ def admin_dashboard():
         orders_with_items=orders_with_items,
         customers=customers,
     )
-
-
-def save_uploaded_image(file_storage):
-    if file_storage and file_storage.filename and allowed_file(file_storage.filename):
-        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-        safe_name = secure_filename(file_storage.filename)
-        file_storage.save(os.path.join(UPLOAD_FOLDER, safe_name))
-        return f"uploads/{safe_name}"
-    return ""
 
 
 @app.route("/admin/products/add", methods=["GET", "POST"])
