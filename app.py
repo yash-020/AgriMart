@@ -40,14 +40,17 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+
 def _rows_to_dicts(cursor, rows):
     if not rows or not getattr(cursor, "description", None):
-        return rows
+        return []
     columns = [col[0] for col in cursor.description]
     result = []
     for row in rows:
-        if isinstance(row, sqlite3.Row) or isinstance(row, dict):
+        if isinstance(row, dict):
             result.append(row)
+        elif isinstance(row, sqlite3.Row):
+            result.append(dict(row))
         else:
             result.append(dict(zip(columns, row)))
     return result
@@ -66,6 +69,7 @@ def fetch_all(cursor, query, params=()):
     cursor.execute(query, params)
     rows = cursor.fetchall()
     return _rows_to_dicts(cursor, rows)
+
 
 def ensure_default_product_images():
     if _is_vercel():
@@ -165,30 +169,31 @@ def ensure_tables_if_not_present(conn=None):
     """)
 
     try:
-        cols = [row[1] for row in cursor.execute("PRAGMA table_info(products)").fetchall()]
+        cols = [row["name"] for row in fetch_all(cursor, "PRAGMA table_info(products)")]
         if "image" not in cols:
             cursor.execute("ALTER TABLE products ADD COLUMN image TEXT DEFAULT ''")
 
-        order_cols = [row[1] for row in cursor.execute("PRAGMA table_info(orders)").fetchall()]
+        order_cols = [row["name"] for row in fetch_all(cursor, "PRAGMA table_info(orders)")]
         if "payment_method" not in order_cols:
             cursor.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'Cash on Delivery (COD)'")
         if "payment_details" not in order_cols:
             cursor.execute("ALTER TABLE orders ADD COLUMN payment_details TEXT DEFAULT ''")
 
-        item_cols = [row[1] for row in cursor.execute("PRAGMA table_info(order_items)").fetchall()]
+        item_cols = [row["name"] for row in fetch_all(cursor, "PRAGMA table_info(order_items)")]
         if "product_image" not in item_cols:
             cursor.execute("ALTER TABLE order_items ADD COLUMN product_image TEXT DEFAULT ''")
     except Exception:
         pass
 
-    admin = cursor.execute("SELECT id FROM users WHERE email = ?", ("admin@agrimart.com",)).fetchone()
+    admin = fetch_one(cursor, "SELECT id FROM users WHERE email = ?", ("admin@agrimart.com",))
     if not admin:
         cursor.execute(
             "INSERT INTO users (name, email, password, role, phone, address) VALUES (?, ?, ?, ?, ?, ?)",
             ("Agri-Mart Admin", "admin@agrimart.com", generate_password_hash("admin123"), "admin", "9999999999", "Head Office"),
         )
 
-    prod_count = cursor.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+    prod_count_row = fetch_one(cursor, "SELECT COUNT(*) AS cnt FROM products")
+    prod_count = prod_count_row["cnt"] if prod_count_row else 0
     if prod_count == 0:
         sample_products = [
             ("Fresh Organic Tomatoes", "Vegetables", 35.0, 120, "kg", "uploads/tomatoes.jpg", "Farm-fresh red tomatoes grown without synthetic pesticides."),
@@ -244,6 +249,8 @@ def save_uploaded_image(file_storage):
         file_storage.save(os.path.join(UPLOAD_FOLDER, safe_name))
         return f"uploads/{safe_name}"
     return ""
+
+
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -269,11 +276,15 @@ def inject_logged_in_customer():
     profile_user = None
     if session.get("user_role") == "customer" and session.get("user_id"):
         conn = get_db_connection()
-        profile_user = conn.execute(
-            "SELECT id, name, email, phone, address FROM users WHERE id = ?",
-            (session["user_id"],),
-        ).fetchone()
-        conn.close()
+        cursor = conn.cursor()
+        try:
+            profile_user = fetch_one(
+                cursor,
+                "SELECT id, name, email, phone, address FROM users WHERE id = ?",
+                (session["user_id"],),
+            )
+        finally:
+            conn.close()
     return {"logged_in_customer": profile_user}
 
 
@@ -282,20 +293,23 @@ def _render_marketplace():
     category = request.args.get("category", "").strip()
 
     conn = get_db_connection()
-    query = "SELECT * FROM products WHERE 1=1"
-    params = []
+    cursor = conn.cursor()
+    try:
+        query = "SELECT * FROM products WHERE 1=1"
+        params = []
 
-    if category:
-        query += " AND LOWER(category) = LOWER(?)"
-        params.append(category)
+        if category:
+            query += " AND LOWER(category) = LOWER(?)"
+            params.append(category)
 
-    if search:
-        query += " AND (LOWER(name) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?))"
-        params.extend([f"%{search}%", f"%{search}%"])
+        if search:
+            query += " AND (LOWER(name) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?))"
+            params.extend([f"%{search}%", f"%{search}%"])
 
-    query += " ORDER BY id DESC"
-    products = conn.execute(query, params).fetchall()
-    conn.close()
+        query += " ORDER BY id DESC"
+        products = fetch_all(cursor, query, params)
+    finally:
+        conn.close()
 
     cart = session.get("cart", {})
     cart_count = sum(cart.values())
@@ -330,17 +344,27 @@ def store():
 @customer_required
 def welcome():
     conn = get_db_connection()
-    user = conn.execute(
-        "SELECT id, name, email, phone, address FROM users WHERE id = ?",
-        (session["user_id"],),
-    ).fetchone()
-    product_count = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
-    order_count = conn.execute(
-        "SELECT COUNT(*) FROM orders WHERE customer_id = ?",
-        (session["user_id"],),
-    ).fetchone()[0]
-    featured_products = conn.execute("SELECT * FROM products ORDER BY id DESC LIMIT 4").fetchall()
-    conn.close()
+    cursor = conn.cursor()
+    try:
+        user = fetch_one(
+            cursor,
+            "SELECT id, name, email, phone, address FROM users WHERE id = ?",
+            (session["user_id"],),
+        )
+        prod_row = fetch_one(cursor, "SELECT COUNT(*) AS cnt FROM products")
+        order_row = fetch_one(
+            cursor,
+            "SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = ?",
+            (session["user_id"],),
+        )
+        product_count = prod_row["cnt"] if prod_row else 0
+        order_count = order_row["cnt"] if order_row else 0
+        featured_products = fetch_all(
+            cursor,
+            "SELECT * FROM products ORDER BY id DESC LIMIT 4",
+        )
+    finally:
+        conn.close()
 
     cart = session.get("cart", {})
     cart_count = sum(cart.values())
@@ -358,17 +382,20 @@ def welcome():
 @app.route("/product/<int:product_id>")
 def product_detail(product_id):
     conn = get_db_connection()
-    product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
-    if not product:
-        conn.close()
-        flash("Product not found.", "error")
-        return redirect(url_for("index"))
+    cursor = conn.cursor()
+    try:
+        product = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (product_id,))
+        if not product:
+            flash("Product not found.", "error")
+            return redirect(url_for("index"))
 
-    related_products = conn.execute(
-        "SELECT * FROM products WHERE category = ? AND id != ? ORDER BY id DESC LIMIT 4",
-        (product["category"], product_id),
-    ).fetchall()
-    conn.close()
+        related_products = fetch_all(
+            cursor,
+            "SELECT * FROM products WHERE category = ? AND id != ? ORDER BY id DESC LIMIT 4",
+            (product["category"], product_id),
+        )
+    finally:
+        conn.close()
 
     cart = session.get("cart", {})
     cart_count = sum(cart.values())
@@ -433,10 +460,15 @@ def login():
         password = request.form.get("password", "")
 
         conn = get_db_connection()
-        user = conn.execute(
-            "SELECT * FROM users WHERE email = ? AND role = 'customer'", (email,)
-        ).fetchone()
-        conn.close()
+        cursor = conn.cursor()
+        try:
+            user = fetch_one(
+                cursor,
+                "SELECT * FROM users WHERE email = ? AND role = 'customer'",
+                (email,),
+            )
+        finally:
+            conn.close()
 
         if user and check_password_hash(user["password"], password):
             session["user_id"] = user["id"]
@@ -455,41 +487,49 @@ def login():
 @customer_required
 def profile():
     conn = get_db_connection()
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        phone = request.form.get("phone", "").strip()
-        address = request.form.get("address", "").strip()
-        if not name:
-            flash("Name cannot be empty.", "error")
-            return redirect(url_for("profile"))
+    cursor = conn.cursor()
+    try:
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            phone = request.form.get("phone", "").strip()
+            address = request.form.get("address", "").strip()
+            if not name:
+                flash("Name cannot be empty.", "error")
+                return redirect(url_for("profile"))
 
-        conn.execute(
-            "UPDATE users SET name = ?, phone = ?, address = ? WHERE id = ?",
-            (name, phone, address, session["user_id"]),
+            cursor.execute(
+                "UPDATE users SET name = ?, phone = ?, address = ? WHERE id = ?",
+                (name, phone, address, session["user_id"]),
+            )
+            conn.commit()
+            session["user_name"] = name
+            flash("Customer profile updated successfully!", "success")
+
+        user = fetch_one(
+            cursor,
+            "SELECT id, name, email, phone, address FROM users WHERE id = ?",
+            (session["user_id"],),
         )
-        conn.commit()
-        session["user_name"] = name
-        flash("Customer profile updated successfully!", "success")
-
-    user = conn.execute(
-        "SELECT id, name, email, phone, address FROM users WHERE id = ?",
-        (session["user_id"],),
-    ).fetchone()
-    order_count = conn.execute(
-        "SELECT COUNT(*) FROM orders WHERE customer_id = ?",
-        (session["user_id"],),
-    ).fetchone()[0]
-    total_spent = conn.execute(
-        "SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ?",
-        (session["user_id"],),
-    ).fetchone()[0]
-    conn.close()
+        order_row = fetch_one(
+            cursor,
+            "SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = ?",
+            (session["user_id"],),
+        )
+        spent_row = fetch_one(
+            cursor,
+            "SELECT COALESCE(SUM(total_amount), 0) AS total FROM orders WHERE customer_id = ?",
+            (session["user_id"],),
+        )
+        order_count = order_row["cnt"] if order_row else 0
+        total_spent = spent_row["total"] if spent_row else 0
+    finally:
+        conn.close()
 
     return render_template(
         "profile.html",
         user=user,
         order_count=order_count,
-        total_spent=round(total_spent, 2),
+        total_spent=round(float(total_spent or 0), 2),
     )
 
 
@@ -500,7 +540,8 @@ def delete_profile():
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        order_ids = [row["id"] for row in cursor.execute("SELECT id FROM orders WHERE customer_id = ?", (user_id,)).fetchall()]
+        order_rows = fetch_all(cursor, "SELECT id FROM orders WHERE customer_id = ?", (user_id,))
+        order_ids = [row["id"] for row in order_rows]
         for oid in order_ids:
             cursor.execute("DELETE FROM order_items WHERE order_id = ?", (oid,))
         cursor.execute("DELETE FROM orders WHERE customer_id = ?", (user_id,))
@@ -536,14 +577,19 @@ def admin_login():
         password = request.form.get("password", "")
 
         conn = get_db_connection()
-        admin = conn.execute(
-            "SELECT * FROM users WHERE email = ? AND role = 'admin'", (email,)
-        ).fetchone()
-        conn.close()
+        cursor = conn.cursor()
+        try:
+            admin_user = fetch_one(
+                cursor,
+                "SELECT * FROM users WHERE email = ? AND role = 'admin'",
+                (email,),
+            )
+        finally:
+            conn.close()
 
-        if admin and check_password_hash(admin["password"], password):
-            session["user_id"] = admin["id"]
-            session["user_name"] = admin["name"]
+        if admin_user and check_password_hash(admin_user["password"], password):
+            session["user_id"] = admin_user["id"]
+            session["user_name"] = admin_user["name"]
             session["user_role"] = "admin"
             flash("Admin logged in successfully.", "success")
             return redirect(url_for("admin_dashboard"))
@@ -558,44 +604,53 @@ def admin_login():
 @admin_required
 def admin_dashboard():
     conn = get_db_connection()
-    total_products = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
-    total_orders = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
-    total_customers = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'customer'").fetchone()[0]
-    total_sales = conn.execute("SELECT COALESCE(SUM(total_amount), 0) FROM orders").fetchone()[0]
+    cursor = conn.cursor()
+    try:
+        prod_row = fetch_one(cursor, "SELECT COUNT(*) AS cnt FROM products")
+        ord_row = fetch_one(cursor, "SELECT COUNT(*) AS cnt FROM orders")
+        cust_row = fetch_one(cursor, "SELECT COUNT(*) AS cnt FROM users WHERE role = 'customer'")
+        sales_row = fetch_one(cursor, "SELECT COALESCE(SUM(total_amount), 0) AS total FROM orders")
 
-    products = conn.execute("SELECT * FROM products ORDER BY id DESC").fetchall()
-    raw_orders = conn.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
+        total_products = prod_row["cnt"] if prod_row else 0
+        total_orders = ord_row["cnt"] if ord_row else 0
+        total_customers = cust_row["cnt"] if cust_row else 0
+        total_sales = sales_row["total"] if sales_row else 0
 
-    orders_with_items = []
-    for o in raw_orders:
-        items = conn.execute("SELECT * FROM order_items WHERE order_id = ?", (o["id"],)).fetchall()
-        orders_with_items.append({"order": o, "items": items})
+        products = fetch_all(cursor, "SELECT * FROM products ORDER BY id DESC")
+        raw_orders = fetch_all(cursor, "SELECT * FROM orders ORDER BY id DESC")
 
-    customers = conn.execute(
-        """
-        SELECT
-            u.id,
-            u.name,
-            u.email,
-            u.phone,
-            u.address,
-            COUNT(o.id) AS order_count,
-            COALESCE(SUM(o.total_amount), 0) AS total_spent
-        FROM users u
-        LEFT JOIN orders o ON o.customer_id = u.id
-        WHERE u.role = 'customer'
-        GROUP BY u.id
-        ORDER BY u.id DESC
-        """
-    ).fetchall()
-    conn.close()
+        orders_with_items = []
+        for o in raw_orders:
+            items = fetch_all(cursor, "SELECT * FROM order_items WHERE order_id = ?", (o["id"],))
+            orders_with_items.append({"order": o, "items": items})
+
+        customers = fetch_all(
+            cursor,
+            """
+            SELECT
+                u.id,
+                u.name,
+                u.email,
+                u.phone,
+                u.address,
+                COUNT(o.id) AS order_count,
+                COALESCE(SUM(o.total_amount), 0) AS total_spent
+            FROM users u
+            LEFT JOIN orders o ON o.customer_id = u.id
+            WHERE u.role = 'customer'
+            GROUP BY u.id
+            ORDER BY u.id DESC
+            """,
+        )
+    finally:
+        conn.close()
 
     return render_template(
         "admin_dashboard.html",
         total_products=total_products,
         total_orders=total_orders,
         total_customers=total_customers,
-        total_sales=round(total_sales, 2),
+        total_sales=round(float(total_sales or 0), 2),
         products=products,
         orders=raw_orders,
         orders_with_items=orders_with_items,
@@ -627,12 +682,15 @@ def add_product():
             return redirect(url_for("add_product"))
 
         conn = get_db_connection()
-        conn.execute(
-            "INSERT INTO products (name, category, price, stock, unit, image, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (name, category, price, stock, unit, image_path, description),
-        )
-        conn.commit()
-        conn.close()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "INSERT INTO products (name, category, price, stock, unit, image, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (name, category, price, stock, unit, image_path, description),
+            )
+            conn.commit()
+        finally:
+            conn.close()
         flash("Product added successfully!", "success")
         return redirect(url_for("admin_dashboard"))
 
@@ -643,44 +701,44 @@ def add_product():
 @admin_required
 def edit_product(product_id):
     conn = get_db_connection()
-    product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+    cursor = conn.cursor()
+    try:
+        product = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (product_id,))
 
-    if not product:
+        if not product:
+            flash("Product not found.", "error")
+            return redirect(url_for("admin_dashboard"))
+
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            category = request.form.get("category", "").strip()
+            unit = request.form.get("unit", "kg").strip()
+            description = request.form.get("description", "").strip()
+            image_url = request.form.get("image_url", "").strip()
+            uploaded = save_uploaded_image(request.files.get("image_file"))
+            image_path = uploaded or (image_url if image_url else (product["image"] or ""))
+
+            try:
+                price = float(request.form.get("price", 0))
+                stock = int(request.form.get("stock", 0))
+            except ValueError:
+                flash("Invalid price or stock value.", "error")
+                return redirect(url_for("edit_product", product_id=product_id))
+
+            cursor.execute(
+                """
+                UPDATE products
+                SET name = ?, category = ?, price = ?, stock = ?, unit = ?, image = ?, description = ?
+                WHERE id = ?
+                """,
+                (name, category, price, stock, unit, image_path, description, product_id),
+            )
+            conn.commit()
+            flash("Product updated successfully!", "success")
+            return redirect(url_for("admin_dashboard"))
+    finally:
         conn.close()
-        flash("Product not found.", "error")
-        return redirect(url_for("admin_dashboard"))
 
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        category = request.form.get("category", "").strip()
-        unit = request.form.get("unit", "kg").strip()
-        description = request.form.get("description", "").strip()
-        image_url = request.form.get("image_url", "").strip()
-        uploaded = save_uploaded_image(request.files.get("image_file"))
-        image_path = uploaded or (image_url if image_url else (product["image"] or ""))
-
-        try:
-            price = float(request.form.get("price", 0))
-            stock = int(request.form.get("stock", 0))
-        except ValueError:
-            conn.close()
-            flash("Invalid price or stock value.", "error")
-            return redirect(url_for("edit_product", product_id=product_id))
-
-        conn.execute(
-            """
-            UPDATE products
-            SET name = ?, category = ?, price = ?, stock = ?, unit = ?, image = ?, description = ?
-            WHERE id = ?
-            """,
-            (name, category, price, stock, unit, image_path, description, product_id),
-        )
-        conn.commit()
-        conn.close()
-        flash("Product updated successfully!", "success")
-        return redirect(url_for("admin_dashboard"))
-
-    conn.close()
     return render_template("product_form.html", action="Edit", product=product)
 
 
@@ -688,9 +746,12 @@ def edit_product(product_id):
 @admin_required
 def delete_product(product_id):
     conn = get_db_connection()
-    conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
-    conn.commit()
-    conn.close()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("DELETE FROM products WHERE id = ?", (product_id,))
+        conn.commit()
+    finally:
+        conn.close()
     flash("Product deleted successfully.", "info")
     return redirect(url_for("admin_dashboard"))
 
@@ -704,8 +765,11 @@ def add_to_cart(product_id):
     qty = max(1, qty)
 
     conn = get_db_connection()
-    product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
-    conn.close()
+    cursor = conn.cursor()
+    try:
+        product = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (product_id,))
+    finally:
+        conn.close()
 
     if not product or product["stock"] < qty:
         flash("Requested quantity exceeds available stock.", "error")
@@ -739,8 +803,11 @@ def update_cart(product_id):
         cart.pop(pid, None)
     else:
         conn = get_db_connection()
-        product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
-        conn.close()
+        cursor = conn.cursor()
+        try:
+            product = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (product_id,))
+        finally:
+            conn.close()
         if product and qty <= product["stock"]:
             cart[pid] = qty
         else:
@@ -767,17 +834,20 @@ def view_cart():
 
     if cart:
         conn = get_db_connection()
-        for pid, qty in cart.items():
-            product = conn.execute("SELECT * FROM products WHERE id = ?", (int(pid),)).fetchone()
-            if product:
-                subtotal = product["price"] * qty
-                grand_total += subtotal
-                items.append({
-                    "product": product,
-                    "quantity": qty,
-                    "subtotal": round(subtotal, 2),
-                })
-        conn.close()
+        cursor = conn.cursor()
+        try:
+            for pid, qty in cart.items():
+                product = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (int(pid),))
+                if product:
+                    subtotal = float(product["price"]) * qty
+                    grand_total += subtotal
+                    items.append({
+                        "product": product,
+                        "quantity": qty,
+                        "subtotal": round(subtotal, 2),
+                    })
+        finally:
+            conn.close()
 
     return render_template("cart.html", items=items, grand_total=round(grand_total, 2))
 
@@ -794,102 +864,100 @@ def checkout():
         return redirect(url_for("index"))
 
     conn = get_db_connection()
-    user = conn.execute("SELECT * FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+    cursor = conn.cursor()
+    try:
+        user = fetch_one(cursor, "SELECT * FROM users WHERE id = ?", (session["user_id"],))
 
-    items = []
-    grand_total = 0.0
-    for pid, qty in cart.items():
-        product = conn.execute("SELECT * FROM products WHERE id = ?", (int(pid),)).fetchone()
-        if product:
-            subtotal = product["price"] * qty
-            grand_total += subtotal
-            items.append({"product": product, "quantity": qty, "subtotal": round(subtotal, 2)})
+        items = []
+        grand_total = 0.0
+        for pid, qty in cart.items():
+            product = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (int(pid),))
+            if product:
+                subtotal = float(product["price"]) * qty
+                grand_total += subtotal
+                items.append({"product": product, "quantity": qty, "subtotal": round(subtotal, 2)})
 
-    if request.method == "POST":
-        customer_name = request.form.get("customer_name", "").strip()
-        phone = request.form.get("phone", "").strip()
-        shipping_address = request.form.get("shipping_address", "").strip()
-        payment_method = request.form.get("payment_method", "Cash on Delivery (COD)").strip()
-        payment_details = request.form.get("payment_details", "").strip()
+        if request.method == "POST":
+            customer_name = request.form.get("customer_name", "").strip()
+            phone = request.form.get("phone", "").strip()
+            shipping_address = request.form.get("shipping_address", "").strip()
+            payment_method = request.form.get("payment_method", "Cash on Delivery (COD)").strip()
+            payment_details = request.form.get("payment_details", "").strip()
 
-        allowed_payments = {
-            "Cash on Delivery (COD)",
-            "UPI (GPay / PhonePe / Paytm)",
-            "Debit / Credit Card",
-            "Net Banking",
-        }
-        if payment_method not in allowed_payments:
-            payment_method = "Cash on Delivery (COD)"
+            allowed_payments = {
+                "Cash on Delivery (COD)",
+                "UPI (GPay / PhonePe / Paytm)",
+                "Debit / Credit Card",
+                "Net Banking",
+            }
+            if payment_method not in allowed_payments:
+                payment_method = "Cash on Delivery (COD)"
 
-        if not customer_name or not phone or not shipping_address:
-            conn.close()
-            flash("Please fill in all delivery details.", "error")
-            return redirect(url_for("checkout"))
+            if not customer_name or not phone or not shipping_address:
+                flash("Please fill in all delivery details.", "error")
+                return redirect(url_for("checkout"))
 
-        if payment_method != "Cash on Delivery (COD)" and not payment_details:
-            conn.close()
-            flash(f"Please enter your {payment_method} reference/details.", "error")
-            return redirect(url_for("checkout"))
+            if payment_method != "Cash on Delivery (COD)" and not payment_details:
+                flash(f"Please enter your {payment_method} reference/details.", "error")
+                return redirect(url_for("checkout"))
 
-        cursor = conn.cursor()
-        try:
-            for item in items:
-                p = cursor.execute("SELECT * FROM products WHERE id = ?", (item["product"]["id"],)).fetchone()
-                if not p or p["stock"] < item["quantity"]:
-                    conn.rollback()
-                    conn.close()
-                    flash(f"Insufficient stock for {item['product']['name']}.", "error")
-                    return redirect(url_for("view_cart"))
+            try:
+                for item in items:
+                    p = fetch_one(cursor, "SELECT * FROM products WHERE id = ?", (item["product"]["id"],))
+                    if not p or p["stock"] < item["quantity"]:
+                        conn.rollback()
+                        flash(f"Insufficient stock for {item['product']['name']}.", "error")
+                        return redirect(url_for("view_cart"))
 
-            cursor.execute(
-                """
-                INSERT INTO orders (customer_id, customer_name, shipping_address, phone, total_amount, payment_method, payment_details, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'Placed')
-                """,
-                (
-                    session["user_id"],
-                    customer_name,
-                    shipping_address,
-                    phone,
-                    round(grand_total, 2),
-                    payment_method,
-                    payment_details,
-                ),
-            )
-            order_id = cursor.lastrowid
-
-            for item in items:
                 cursor.execute(
                     """
-                    INSERT INTO order_items (order_id, product_id, product_name, product_image, quantity, price)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO orders (customer_id, customer_name, shipping_address, phone, total_amount, payment_method, payment_details, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'Placed')
                     """,
                     (
-                        order_id,
-                        item["product"]["id"],
-                        item["product"]["name"],
-                        item["product"]["image"] or "",
-                        item["quantity"],
-                        item["product"]["price"],
+                        session["user_id"],
+                        customer_name,
+                        shipping_address,
+                        phone,
+                        round(grand_total, 2),
+                        payment_method,
+                        payment_details,
                     ),
                 )
-                cursor.execute(
-                    "UPDATE products SET stock = stock - ? WHERE id = ?",
-                    (item["quantity"], item["product"]["id"]),
-                )
+                last_row = fetch_one(cursor, "SELECT last_insert_rowid() AS id")
+                order_id = cursor.lastrowid or (last_row["id"] if last_row else None)
 
-            conn.commit()
-            session.pop("cart", None)
-            conn.close()
-            flash(f"Order #{order_id} placed successfully! Thank you for shopping with Agri-Mart.", "success")
-            return redirect(url_for("my_orders"))
-        except Exception:
-            conn.rollback()
-            conn.close()
-            flash("Error placing order. Please try again.", "error")
-            return redirect(url_for("checkout"))
+                for item in items:
+                    cursor.execute(
+                        """
+                        INSERT INTO order_items (order_id, product_id, product_name, product_image, quantity, price)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            order_id,
+                            item["product"]["id"],
+                            item["product"]["name"],
+                            item["product"]["image"] or "",
+                            item["quantity"],
+                            item["product"]["price"],
+                        ),
+                    )
+                    cursor.execute(
+                        "UPDATE products SET stock = stock - ? WHERE id = ?",
+                        (item["quantity"], item["product"]["id"]),
+                    )
 
-    conn.close()
+                conn.commit()
+                session.pop("cart", None)
+                flash(f"Order #{order_id} placed successfully! Thank you for shopping with Agri-Mart.", "success")
+                return redirect(url_for("my_orders"))
+            except Exception:
+                conn.rollback()
+                flash("Error placing order. Please try again.", "error")
+                return redirect(url_for("checkout"))
+    finally:
+        conn.close()
+
     return render_template("checkout.html", items=items, grand_total=round(grand_total, 2), user=user)
 
 
@@ -899,18 +967,25 @@ def my_orders():
         return redirect(url_for("login"))
 
     conn = get_db_connection()
-    orders = conn.execute(
-        "SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC", (session["user_id"],)
-    ).fetchall()
+    cursor = conn.cursor()
+    try:
+        orders = fetch_all(
+            cursor,
+            "SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC",
+            (session["user_id"],),
+        )
 
-    order_details = []
-    for o in orders:
-        items = conn.execute(
-            "SELECT * FROM order_items WHERE order_id = ?", (o["id"],)
-        ).fetchall()
-        order_details.append({"order": o, "items": items})
+        order_details = []
+        for o in orders:
+            items = fetch_all(
+                cursor,
+                "SELECT * FROM order_items WHERE order_id = ?",
+                (o["id"],),
+            )
+            order_details.append({"order": o, "items": items})
+    finally:
+        conn.close()
 
-    conn.close()
     return render_template("my_orders.html", order_details=order_details)
 
 
@@ -919,34 +994,34 @@ def my_orders():
 def cancel_order(order_id):
     conn = get_db_connection()
     cursor = conn.cursor()
-    order = cursor.execute(
-        "SELECT * FROM orders WHERE id = ? AND customer_id = ?",
-        (order_id, session["user_id"]),
-    ).fetchone()
-
-    if not order:
-        conn.close()
-        flash("Order not found.", "error")
-        return redirect(url_for("my_orders"))
-
-    if order["status"] in ("Cancelled", "Delivered"):
-        conn.close()
-        flash(f"Order #{order_id} cannot be cancelled (Status: {order['status']}).", "error")
-        return redirect(url_for("my_orders"))
-
     try:
-        items = cursor.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-        for it in items:
-            cursor.execute(
-                "UPDATE products SET stock = stock + ? WHERE id = ?",
-                (it["quantity"], it["product_id"]),
-            )
-        cursor.execute("UPDATE orders SET status = 'Cancelled' WHERE id = ?", (order_id,))
-        conn.commit()
-        flash(f"Order #{order_id} has been cancelled and product stock has been restored.", "info")
-    except Exception:
-        conn.rollback()
-        flash("Could not cancel order. Please try again.", "error")
+        order = fetch_one(
+            cursor,
+            "SELECT * FROM orders WHERE id = ? AND customer_id = ?",
+            (order_id, session["user_id"]),
+        )
+
+        if not order:
+            flash("Order not found.", "error")
+            return redirect(url_for("my_orders"))
+
+        if order["status"] in ("Cancelled", "Delivered"):
+            flash(f"Order #{order_id} cannot be cancelled (Status: {order['status']}).", "error")
+            return redirect(url_for("my_orders"))
+
+        try:
+            items = fetch_all(cursor, "SELECT * FROM order_items WHERE order_id = ?", (order_id,))
+            for it in items:
+                cursor.execute(
+                    "UPDATE products SET stock = stock + ? WHERE id = ?",
+                    (it["quantity"], it["product_id"]),
+                )
+            cursor.execute("UPDATE orders SET status = 'Cancelled' WHERE id = ?", (order_id,))
+            conn.commit()
+            flash(f"Order #{order_id} has been cancelled and product stock has been restored.", "info")
+        except Exception:
+            conn.rollback()
+            flash("Could not cancel order. Please try again.", "error")
     finally:
         conn.close()
 
@@ -963,35 +1038,35 @@ def admin_update_order_status(order_id):
 
     conn = get_db_connection()
     cursor = conn.cursor()
-    order = cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
-    if not order:
-        conn.close()
-        flash("Order not found.", "error")
-        return redirect(url_for("admin_dashboard"))
-
-    old_status = order["status"]
     try:
-        if new_status == "Cancelled" and old_status != "Cancelled":
-            items = cursor.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-            for it in items:
-                cursor.execute(
-                    "UPDATE products SET stock = stock + ? WHERE id = ?",
-                    (it["quantity"], it["product_id"]),
-                )
-        elif old_status == "Cancelled" and new_status != "Cancelled":
-            items = cursor.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-            for it in items:
-                cursor.execute(
-                    "UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?",
-                    (it["quantity"], it["product_id"]),
-                )
+        order = fetch_one(cursor, "SELECT * FROM orders WHERE id = ?", (order_id,))
+        if not order:
+            flash("Order not found.", "error")
+            return redirect(url_for("admin_dashboard"))
 
-        cursor.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
-        conn.commit()
-        flash(f"Order #{order_id} status updated to {new_status}.", "success")
-    except Exception:
-        conn.rollback()
-        flash("Failed to update order status.", "error")
+        old_status = order["status"]
+        try:
+            if new_status == "Cancelled" and old_status != "Cancelled":
+                items = fetch_all(cursor, "SELECT * FROM order_items WHERE order_id = ?", (order_id,))
+                for it in items:
+                    cursor.execute(
+                        "UPDATE products SET stock = stock + ? WHERE id = ?",
+                        (it["quantity"], it["product_id"]),
+                    )
+            elif old_status == "Cancelled" and new_status != "Cancelled":
+                items = fetch_all(cursor, "SELECT * FROM order_items WHERE order_id = ?", (order_id,))
+                for it in items:
+                    cursor.execute(
+                        "UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?",
+                        (it["quantity"], it["product_id"]),
+                    )
+
+            cursor.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
+            conn.commit()
+            flash(f"Order #{order_id} status updated to {new_status}.", "success")
+        except Exception:
+            conn.rollback()
+            flash("Failed to update order status.", "error")
     finally:
         conn.close()
 
