@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import libsql
 import urllib.request
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
@@ -14,6 +15,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+
+TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "").strip()
+TURSO_AUTH_TOKEN = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agrimart.db")
 
 def get_db_connection():
     url = os.environ.get("TURSO_DATABASE_URL")
