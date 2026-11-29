@@ -1,32 +1,33 @@
 import os
 import sqlite3
-import libsql
 import urllib.request
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+import libsql
 
 app = Flask(__name__)
-app.secret_key = "agri_mart_secret_key_change_in_production"
-DB_NAME = "agri_mart.db"
+app.secret_key = os.environ.get("SECRET_KEY", "agri_mart_secret_key_change_in_production")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "agri_mart.db")
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
-TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "").strip()
-TURSO_AUTH_TOKEN = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agrimart.db")
 
 def get_db_connection():
-    url = os.environ.get("TURSO_DATABASE_URL")
-    token = os.environ.get("TURSO_AUTH_TOKEN")
-    if url and token:
-        return libsql.connect(database=url, auth_token=token)
-    # Fallback for local SQLite development if env vars aren't set
-    conn = sqlite3.connect(DB_NAME)
+    url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+
+    if url:
+        if token:
+            return libsql.connect(url, auth_token=token)
+        return libsql.connect(url)
+
+    # Local fallback when TURSO_DATABASE_URL is not set
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
