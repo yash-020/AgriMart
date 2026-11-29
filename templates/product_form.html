@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ action }} Product | Agri-Mart Admin</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('admin_dashboard') }}" class="logo">Agri-Mart Admin</a>
+            <nav>
+                <a href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container form-container">
+        <h2>{{ action }} Product</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        <form method="POST" enctype="multipart/form-data" class="card-form">
+            <label>Product Name *</label>
+            <input type="text" name="name" required value="{{ product['name'] if product else '' }}" placeholder="e.g., Organic Potatoes">
+
+            <label>Category *</label>
+            <select name="category" required>
+                {% set cats = ['Vegetables', 'Fruits', 'Grains', 'Seeds', 'Fertilizers'] %}
+                {% for c in cats %}
+                    <option value="{{ c }}" {% if product and product['category'] == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+
+            <label>Price per Unit (₹) *</label>
+            <input type="number" step="0.01" name="price" required value="{{ product['price'] if product else '' }}" placeholder="e.g., 45.00">
+
+            <label>Available Stock *</label>
+            <input type="number" name="stock" required value="{{ product['stock'] if product else '' }}" placeholder="e.g., 100">
+
+            <label>Unit</label>
+            <select name="unit">
+                {% set units = ['kg', 'quintal', 'dozen', 'bag', 'liter'] %}
+                {% for u in units %}
+                    <option value="{{ u }}" {% if product and product['unit'] == u %}selected{% endif %}>{{ u }}</option>
+                {% endfor %}
+            </select>
+
+            <label>Upload Product Photo (JPG, PNG, WEBP)</label>
+            <input type="file" name="image_file" accept="image/*">
+
+            <label>Or Paste Image URL (Optional)</label>
+            <input type="text" name="image_url" value="{{ product['image'] if product and product['image'].startswith('http') else '' }}" placeholder="https://example.com/crop.jpg">
+
+            {% if product and product['image'] %}
+                <div class="current-photo-preview">
+                    <span class="muted-text">Current Photo:</span>
+                    {% if product['image'].startswith('http://') or product['image'].startswith('https://') %}
+                        <img src="{{ product['image'] }}" alt="{{ product['name'] }}" class="thumb-img">
+                    {% else %}
+                        <img src="{{ url_for('static', filename=product['image']) }}" alt="{{ product['name'] }}" class="thumb-img">
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <label>Description</label>
+            <textarea name="description" rows="3" placeholder="Product details...">{{ product['description'] if product else '' }}</textarea>
+
+            <button type="submit" class="btn-primary full-width">Save Product</button>
+        </form>
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

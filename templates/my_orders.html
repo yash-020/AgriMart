@@ -1,0 +1,84 @@
+{% from "_macros.html" import render_customer_profile_bar %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Orders | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">🌾 Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('welcome') }}">Welcome</a>
+                <a href="{{ url_for('store') }}">Continue Shopping</a>
+                <a href="{{ url_for('profile') }}">My Profile</a>
+                <a href="{{ url_for('logout') }}">Logout</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2 class="section-title">My Order History</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {{ render_customer_profile_bar(logged_in_customer) }}
+
+        {% if order_details %}
+            {% for entry in order_details %}
+                {% set o = entry['order'] %}
+                <div class="order-card">
+                    <div class="order-header">
+                        <div>
+                            <strong>Order #{{ o['id'] }}</strong>
+                            <span class="muted-text">• {{ o['created_at'] }}</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <span class="badge {% if o['status'] == 'Cancelled' %}badge-cancelled{% elif o['status'] == 'Delivered' %}badge-delivered{% endif %}">
+                                {{ o['status'] }}
+                            </span>
+                            <strong style="color:#1f6e3d;">Total: ₹{{ o['total_amount'] }}</strong>
+                            {% if o['status'] not in ['Cancelled', 'Delivered'] %}
+                                <form method="POST" action="{{ url_for('cancel_order', order_id=o['id']) }}" onsubmit="return confirm('Are you sure you want to cancel Order #{{ o['id'] }}?');">
+                                    <button type="submit" class="btn-delete">Cancel Order</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <p class="muted-text" style="margin-bottom:4px;">📍 Delivery to: {{ o['shipping_address'] }} ({{ o['phone'] }})</p>
+                    <p class="muted-text" style="margin-bottom:10px;">
+                        💳 Payment: <strong>{{ o['payment_method'] or 'Cash on Delivery (COD)' }}</strong>
+                        {% if o['payment_details'] %} ({{ o['payment_details'] }}){% endif %}
+                    </p>
+                    <div class="order-items-list">
+                        {% for it in entry['items'] %}
+                            {% set img = it['product_image'] %}
+                            <div class="order-product-pill">
+                                {% if img and (img.startswith('http://') or img.startswith('https://')) %}
+                                    <img src="{{ img }}" alt="{{ it['product_name'] }}" class="mini-thumb">
+                                {% elif img %}
+                                    <img src="{{ url_for('static', filename=img) }}" alt="{{ it['product_name'] }}" class="mini-thumb">
+                                {% endif %}
+                                <span><strong>{{ it['product_name'] }}</strong> — {{ it['quantity'] }} × ₹{{ it['price'] }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>You have not placed any orders yet. <a href="{{ url_for('store') }}">Start shopping</a></p>
+            </div>
+        {% endif %}
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

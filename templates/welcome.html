@@ -1,0 +1,106 @@
+{% from "_macros.html" import render_product_img %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('welcome') }}" class="logo">🌾 Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('welcome') }}">Welcome</a>
+                <a href="{{ url_for('store') }}">Products</a>
+                <a href="{{ url_for('view_cart') }}">Cart ({{ cart_count }})</a>
+                <a href="{{ url_for('profile') }}">My Profile</a>
+                <a href="{{ url_for('my_orders') }}">My Orders</a>
+                <span class="user-badge">{{ session.get('user_name') }}</span>
+                <a href="{{ url_for('logout') }}">Logout</a>
+            </nav>
+        </div>
+    </header>
+
+    <section class="welcome-hero">
+        <div class="container welcome-hero-inner reveal-up">
+            <span class="pill-tag light-pill">🎉 Successfully Signed In</span>
+            <h1>Welcome, {{ user['name'] }}!</h1>
+            <p>Your Agri-Mart account is ready. Explore fresh farm produce, manage your delivery address, or track your orders.</p>
+            <div class="welcome-cta-group">
+                <a href="{{ url_for('store') }}" class="btn-accent btn-lg">🛒 Explore All Products &rarr;</a>
+                <a href="{{ url_for('profile') }}" class="btn-light btn-lg">👤 View Profile & Address</a>
+                <a href="{{ url_for('my_orders') }}" class="btn-outline-white btn-lg">📦 My Orders ({{ order_count }})</a>
+            </div>
+        </div>
+    </section>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="welcome-cards-grid">
+            <a href="{{ url_for('store') }}" class="welcome-feature-card reveal-up">
+                <div class="feature-icon">🥦</div>
+                <h3>Browse Marketplace</h3>
+                <p>Search and filter from {{ product_count }}+ fresh crops, fruits, grains, seeds, and fertilizers.</p>
+                <span class="feature-link">Shop Now &rarr;</span>
+            </a>
+
+            <a href="{{ url_for('profile') }}" class="welcome-feature-card reveal-up delay-1">
+                <div class="feature-icon">📍</div>
+                <h3>Profile & Address</h3>
+                <p>{{ user['address'] or 'Add your default shipping address and phone number for faster checkout.' }}</p>
+                <span class="feature-link">Manage Profile &rarr;</span>
+            </a>
+
+            <a href="{{ url_for('my_orders') }}" class="welcome-feature-card reveal-up delay-2">
+                <div class="feature-icon">🚚</div>
+                <h3>Track My Orders</h3>
+                <p>You have placed {{ order_count }} order(s) so far. View itemized receipts and delivery status.</p>
+                <span class="feature-link">View Orders &rarr;</span>
+            </a>
+        </div>
+
+        {% if featured_products %}
+            <div class="section-header" style="margin-top: 28px;">
+                <h2 class="section-title" style="margin:0;">Fresh Arrivals for You</h2>
+                <a href="{{ url_for('store') }}" class="btn-outline-green">View All Products &rarr;</a>
+            </div>
+
+            <div class="product-grid" style="margin-top: 16px;">
+                {% for p in featured_products %}
+                    <div class="product-card reveal-up">
+                        <div>
+                            <a href="{{ url_for('product_detail', product_id=p['id']) }}" style="text-decoration:none;color:inherit;display:block;">
+                                {{ render_product_img(p['image'], p['name']) }}
+                                <span class="badge">{{ p['category'] }}</span>
+                                <h3>{{ p['name'] }}</h3>
+                            </a>
+                            <p class="desc">{{ p['description'] or 'High-quality agricultural product.' }}</p>
+                        </div>
+                        <div>
+                            <div class="price-row">
+                                <span class="price">₹{{ p['price'] }} / {{ p['unit'] }}</span>
+                                <span class="stock">{{ p['stock'] }} {{ p['unit'] }}</span>
+                            </div>
+                            <a href="{{ url_for('product_detail', product_id=p['id']) }}" class="btn-primary full-width">View & Order</a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Agri-Mart | Online Agricultural Marketplace</p>
+    </footer>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>List Crop | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('index') }}">Marketplace</a>
+                <a href="{{ url_for('logout') }}">Logout</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container form-container">
+        <h2>List New Crop / Product</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        <form method="POST" action="{{ url_for('add_product') }}" class="card-form">
+            <label>Crop / Product Name</label>
+            <input type="text" name="name" required placeholder="e.g., Organic Tomatoes, Basmati Rice">
+
+            <label>Category</label>
+            <select name="category" required>
+                <option value="Vegetables">Vegetables</option>
+                <option value="Fruits">Fruits</option>
+                <option value="Grains">Grains & Pulses</option>
+                <option value="Seeds">Seeds & Fertilizers</option>
+                <option value="Organic">Organic</option>
+            </select>
+
+            <label>Price per Unit (₹)</label>
+            <input type="number" step="0.01" name="price" required placeholder="e.g., 40">
+
+            <label>Available Quantity</label>
+            <input type="number" name="quantity" required placeholder="e.g., 100">
+
+            <label>Unit</label>
+            <select name="unit">
+                <option value="kg">Kilogram (kg)</option>
+                <option value="quintal">Quintal</option>
+                <option value="dozen">Dozen</option>
+                <option value="bag">Bag</option>
+            </select>
+
+            <label>Description</label>
+            <textarea name="description" rows="3" placeholder="Harvest date, quality details..."></textarea>
+
+            <button type="submit" class="btn-primary full-width">Publish Listing</button>
+        </form>
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

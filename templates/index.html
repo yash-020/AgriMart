@@ -1,0 +1,121 @@
+{% from "_macros.html" import render_product_img, render_customer_profile_bar %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agri-Mart | Online Agricultural Marketplace</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('welcome') }}">Welcome</a>
+                <a href="{{ url_for('store') }}">Products</a>
+                <a href="{{ url_for('view_cart') }}">Cart ({{ cart_count }})</a>
+                {% if session.get('user_role') == 'customer' %}
+                    <a href="{{ url_for('profile') }}">My Profile</a>
+                    <a href="{{ url_for('my_orders') }}">My Orders</a>
+                    <span class="user-badge">{{ session.get('user_name') }}</span>
+                    <a href="{{ url_for('logout') }}">Logout</a>
+                {% elif session.get('user_role') == 'admin' %}
+                    <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
+                    <a href="{{ url_for('logout') }}">Logout</a>
+                {% else %}
+                    <a href="{{ url_for('login') }}">Customer Login</a>
+                    <a href="{{ url_for('register') }}" class="btn-accent">Register</a>
+                    <a href="{{ url_for('admin_login') }}" class="admin-link">Admin</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <section class="hero">
+        <div class="container">
+            <h1>Fresh Farm Produce & Agri-Inputs</h1>
+            <p>Direct agricultural marketplace with transparent pricing and doorstep delivery.</p>
+            <form method="GET" action="{{ url_for('store') }}" class="search-bar">
+                <input type="text" name="search" placeholder="Search crops, seeds, fertilizers..." value="{{ search_query }}">
+                <select name="category">
+                    <option value="">All Categories</option>
+                    <option value="Vegetables" {% if selected_category == 'Vegetables' %}selected{% endif %}>Vegetables</option>
+                    <option value="Fruits" {% if selected_category == 'Fruits' %}selected{% endif %}>Fruits</option>
+                    <option value="Grains" {% if selected_category == 'Grains' %}selected{% endif %}>Grains</option>
+                    <option value="Seeds" {% if selected_category == 'Seeds' %}selected{% endif %}>Seeds</option>
+                    <option value="Fertilizers" {% if selected_category == 'Fertilizers' %}selected{% endif %}>Fertilizers</option>
+                </select>
+                <button type="submit" class="btn-accent">Search</button>
+                {% if search_query or selected_category %}
+                    <a href="{{ url_for('store') }}" class="btn-light">Reset</a>
+                {% endif %}
+            </form>
+        </div>
+    </section>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {{ render_customer_profile_bar(logged_in_customer) }}
+
+        <h2 class="section-title">Available Products</h2>
+
+        {% if products %}
+            <div class="product-grid">
+                {% for p in products %}
+                    <div class="product-card">
+                        <div>
+                            <a href="{{ url_for('product_detail', product_id=p['id']) }}" style="text-decoration:none;color:inherit;display:block;">
+                                {{ render_product_img(p['image'], p['name']) }}
+                                <span class="badge">{{ p['category'] }}</span>
+                                <h3>{{ p['name'] }}</h3>
+                            </a>
+                            <p class="desc">{{ p['description'] or 'High-quality agricultural product.' }}</p>
+                        </div>
+                        <div>
+                            <div class="price-row">
+                                <span class="price">₹{{ p['price'] }} / {{ p['unit'] }}</span>
+                                <span class="stock">
+                                    {% if p['stock'] > 0 %}
+                                        Stock: {{ p['stock'] }} {{ p['unit'] }}
+                                    {% else %}
+                                        <strong style="color:#c0392b;">Out of Stock</strong>
+                                    {% endif %}
+                                </span>
+                            </div>
+                            {% if p['stock'] > 0 %}
+                                <form method="POST" action="{{ url_for('add_to_cart', product_id=p['id']) }}" class="cart-form">
+                                    <input type="number" name="quantity" value="1" min="1" max="{{ p['stock'] }}" required>
+                                    <button type="submit" class="btn-primary">Add to Cart</button>
+                                    <a href="{{ url_for('product_detail', product_id=p['id']) }}" class="btn-outline-green" style="display:inline-flex;align-items:center;">Details</a>
+                                </form>
+                            {% else %}
+                                <div style="display:flex;gap:8px;">
+                                    <button class="btn-disabled" disabled>Unavailable</button>
+                                    <a href="{{ url_for('product_detail', product_id=p['id']) }}" class="btn-outline-green" style="display:inline-flex;align-items:center;">Details</a>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <p>No products matched your search or filter.</p>
+            </div>
+        {% endif %}
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Agri-Mart | Online Agricultural Marketplace</p>
+    </footer>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

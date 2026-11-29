@@ -1,0 +1,132 @@
+{% from "_macros.html" import render_customer_profile_bar %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout & Payment | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">🌾 Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('welcome') }}">Welcome</a>
+                <a href="{{ url_for('store') }}">Marketplace</a>
+                <a href="{{ url_for('profile') }}">My Profile</a>
+                <a href="{{ url_for('view_cart') }}">Back to Cart</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        {{ render_customer_profile_bar(logged_in_customer) }}
+        <div class="checkout-grid">
+            <div>
+                <h2 class="section-title">Delivery & Payment Options</h2>
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}">{{ message }}</div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+                <form method="POST" action="{{ url_for('checkout') }}" class="card-form">
+                    <label>Receiver Name *</label>
+                    <input type="text" name="customer_name" required value="{{ user['name'] }}">
+
+                    <label>Contact Phone *</label>
+                    <input type="text" name="phone" required value="{{ user['phone'] or '' }}" placeholder="Enter mobile number">
+
+                    <label>Shipping Address *</label>
+                    <textarea name="shipping_address" rows="3" required placeholder="Full delivery address">{{ user['address'] or '' }}</textarea>
+
+                    <label>Select Payment Option *</label>
+                    <div class="payment-options-grid">
+                        <label class="payment-option-card active">
+                            <input type="radio" name="payment_method" value="Cash on Delivery (COD)" checked>
+                            <div class="payment-option-body">
+                                <span class="payment-icon">💵</span>
+                                <div>
+                                    <strong>Cash on Delivery (COD)</strong>
+                                    <div class="muted-text">Pay cash when order arrives at doorstep</div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <label class="payment-option-card">
+                            <input type="radio" name="payment_method" value="UPI (GPay / PhonePe / Paytm)">
+                            <div class="payment-option-body">
+                                <span class="payment-icon">📱</span>
+                                <div>
+                                    <strong>UPI (GPay / PhonePe / Paytm)</strong>
+                                    <div class="muted-text">Instant payment via UPI ID</div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <label class="payment-option-card">
+                            <input type="radio" name="payment_method" value="Debit / Credit Card">
+                            <div class="payment-option-body">
+                                <span class="payment-icon">💳</span>
+                                <div>
+                                    <strong>Debit / Credit Card</strong>
+                                    <div class="muted-text">Visa, MasterCard, RuPay</div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <label class="payment-option-card">
+                            <input type="radio" name="payment_method" value="Net Banking">
+                            <div class="payment-option-body">
+                                <span class="payment-icon">🏦</span>
+                                <div>
+                                    <strong>Net Banking</strong>
+                                    <div class="muted-text">SBI, HDFC, ICICI, Axis & other banks</div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div id="payment-extra-box" style="display:none;">
+                        <label id="payment-extra-label">Payment Details *</label>
+                        <input type="text" id="payment-extra-input" name="payment_details" placeholder="Enter UPI ID (e.g. name@upi)">
+                    </div>
+
+                    <button type="submit" class="btn-primary full-width">Place Order (₹{{ grand_total }}) &rarr;</button>
+                </form>
+            </div>
+
+            <div>
+                <h2 class="section-title">Order Summary</h2>
+                <div class="card-form">
+                    {% for item in items %}
+                        {% set img = item['product']['image'] %}
+                        <div class="summary-item-row">
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                {% if img and (img.startswith('http://') or img.startswith('https://')) %}
+                                    <img src="{{ img }}" alt="{{ item['product']['name'] }}" class="mini-thumb">
+                                {% elif img %}
+                                    <img src="{{ url_for('static', filename=img) }}" alt="{{ item['product']['name'] }}" class="mini-thumb">
+                                {% endif %}
+                                <div>
+                                    <strong>{{ item['product']['name'] }}</strong>
+                                    <div class="muted-text">{{ item['quantity'] }} {{ item['product']['unit'] }}</div>
+                                </div>
+                            </div>
+                            <strong>₹{{ item['subtotal'] }}</strong>
+                        </div>
+                    {% endfor %}
+                    <hr>
+                    <div class="summary-row" style="font-size:1.1rem;">
+                        <strong>Total Payable</strong>
+                        <strong style="color:#1f6e3d;">₹{{ grand_total }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

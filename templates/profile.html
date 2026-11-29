@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Profile | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('welcome') }}">Welcome</a>
+                <a href="{{ url_for('store') }}">Products</a>
+                <a href="{{ url_for('profile') }}">My Profile</a>
+                <a href="{{ url_for('my_orders') }}">My Orders</a>
+                <a href="{{ url_for('logout') }}">Logout</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2 class="section-title">Customer Profile</h2>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+            <div class="stat-card">
+                <span class="stat-label">Customer Name</span>
+                <span class="stat-value" style="font-size:1.3rem;">{{ user['name'] }}</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Total Orders</span>
+                <span class="stat-value">{{ order_count }}</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Total Spent</span>
+                <span class="stat-value">₹{{ total_spent }}</span>
+            </div>
+        </div>
+
+        <div class="profile-layout">
+            <div class="card-form">
+                <h3>Account Details</h3>
+                <p><strong>Name:</strong> {{ user['name'] }}</p>
+                <p><strong>Email:</strong> {{ user['email'] }}</p>
+                <p><strong>Phone:</strong> {{ user['phone'] or 'Not provided' }}</p>
+                <p><strong>Default Address:</strong> {{ user['address'] or 'Not provided' }}</p>
+                <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+                    <a href="{{ url_for('my_orders') }}" class="btn-primary">View My Orders</a>
+                    <a href="{{ url_for('store') }}" class="btn-light" style="border:1px solid #1f6e3d;">Shop Products</a>
+                </div>
+                <hr style="margin:14px 0;border:none;border-top:1px solid #eee;">
+                <form method="POST" action="{{ url_for('delete_profile') }}" onsubmit="return confirm('Are you sure you want to permanently delete your profile and order history?');">
+                    <button type="submit" class="btn-delete" style="padding:9px 14px;">Delete My Profile</button>
+                </form>
+            </div>
+
+            <form method="POST" action="{{ url_for('profile') }}" class="card-form">
+                <h3>Update Profile</h3>
+                <label>Full Name *</label>
+                <input type="text" name="name" required value="{{ user['name'] }}">
+
+                <label>Phone Number</label>
+                <input type="text" name="phone" value="{{ user['phone'] or '' }}" placeholder="Enter phone number">
+
+                <label>Delivery Address</label>
+                <textarea name="address" rows="3" placeholder="Enter delivery address">{{ user['address'] or '' }}</textarea>
+
+                <button type="submit" class="btn-primary full-width">Save Profile</button>
+            </form>
+        </div>
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

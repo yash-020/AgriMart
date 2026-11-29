@@ -1,0 +1,26 @@
+{% macro render_product_img(img_val, alt_text) %}
+    {% if img_val and (img_val.startswith('http://') or img_val.startswith('https://')) %}
+        <img src="{{ img_val }}" alt="{{ alt_text }}" class="product-img" onerror="this.outerHTML='<div class=\'product-img-placeholder\'>🌾 {{ alt_text }}</div>';">
+    {% elif img_val %}
+        <img src="{{ url_for('static', filename=img_val) }}" alt="{{ alt_text }}" class="product-img" onerror="this.outerHTML='<div class=\'product-img-placeholder\'>🌾 {{ alt_text }}</div>';">
+    {% else %}
+        <div class="product-img-placeholder">🌾 {{ alt_text }}</div>
+    {% endif %}
+{% endmacro %}
+
+{% macro render_customer_profile_bar(customer) %}
+    {% if customer %}
+        <div class="customer-profile-banner">
+            <div class="profile-summary">
+                <div class="avatar-circle">{{ customer['name'][0]|upper }}</div>
+                <div>
+                    <strong>{{ customer['name'] }}</strong>
+                    <span class="muted-text">• {{ customer['email'] }}</span>
+                    {% if customer['phone'] %}<span class="muted-text">• 📞 {{ customer['phone'] }}</span>{% endif %}
+                    {% if customer['address'] %}<div class="muted-text">📍 {{ customer['address'] }}</div>{% endif %}
+                </div>
+            </div>
+            <a href="{{ url_for('profile') }}" class="btn-outline-green">Edit Profile</a>
+        </div>
+    {% endif %}
+{% endmacro %}

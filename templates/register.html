@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Registration | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('index') }}">Home</a>
+                <a href="{{ url_for('login') }}">Customer Login</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container form-container">
+        <h2>Customer Registration</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        <form method="POST" action="{{ url_for('register') }}" class="card-form">
+            <label>Full Name *</label>
+            <input type="text" name="name" required placeholder="Enter full name">
+
+            <label>Email Address *</label>
+            <input type="email" name="email" required placeholder="you@example.com">
+
+            <label>Password *</label>
+            <input type="password" name="password" required placeholder="Create password">
+
+            <label>Phone Number</label>
+            <input type="text" name="phone" placeholder="e.g., 9876543210">
+
+            <label>Delivery Address</label>
+            <textarea name="address" rows="2" placeholder="Street, City, State, PIN"></textarea>
+
+            <button type="submit" class="btn-primary full-width">Register</button>
+        </form>
+        <p class="form-footer">Already registered? <a href="{{ url_for('login') }}">Login here</a></p>
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

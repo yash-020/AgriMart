@@ -1,0 +1,93 @@
+{% from "_macros.html" import render_customer_profile_bar %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopping Cart | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('welcome') }}">Welcome</a>
+                <a href="{{ url_for('store') }}">Continue Shopping</a>
+                {% if session.get('user_role') == 'customer' %}
+                    <a href="{{ url_for('profile') }}">My Profile</a>
+                    <a href="{{ url_for('my_orders') }}">My Orders</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2 class="section-title">Your Shopping Cart</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {{ render_customer_profile_bar(logged_in_customer) }}
+
+        {% if items %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Photo</th>
+                        <th>Product Name</th>
+                        <th>Unit Price</th>
+                        <th>Quantity</th>
+                        <th>Subtotal</th>
+                        <th>Remove</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                        {% set img = item['product']['image'] %}
+                        <tr>
+                            <td>
+                                {% if img and (img.startswith('http://') or img.startswith('https://')) %}
+                                    <img src="{{ img }}" alt="{{ item['product']['name'] }}" class="thumb-img">
+                                {% elif img %}
+                                    <img src="{{ url_for('static', filename=img) }}" alt="{{ item['product']['name'] }}" class="thumb-img">
+                                {% else %}
+                                    <span class="muted-text">🌾</span>
+                                {% endif %}
+                            </td>
+                            <td><strong>{{ item['product']['name'] }}</strong></td>
+                            <td>₹{{ item['product']['price'] }} / {{ item['product']['unit'] }}</td>
+                            <td>
+                                <form method="POST" action="{{ url_for('update_cart', product_id=item['product']['id']) }}" class="inline-form">
+                                    <input type="number" name="quantity" value="{{ item['quantity'] }}" min="1" max="{{ item['product']['stock'] }}" style="width:65px;padding:5px;">
+                                    <button type="submit" class="btn-edit">Update</button>
+                                </form>
+                            </td>
+                            <td><strong>₹{{ item['subtotal'] }}</strong></td>
+                            <td>
+                                <form method="POST" action="{{ url_for('remove_from_cart', product_id=item['product']['id']) }}">
+                                    <button type="submit" class="btn-delete">X</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <div class="checkout-box">
+                <h3>Grand Total: ₹{{ grand_total }}</h3>
+                <a href="{{ url_for('checkout') }}" class="btn-primary">Proceed to Checkout</a>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <p>Your cart is empty. <a href="{{ url_for('store') }}">Browse products</a></p>
+            </div>
+        {% endif %}
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

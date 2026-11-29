@@ -1,0 +1,186 @@
+{% from "_macros.html" import render_product_img %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | Agri-Mart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('admin_dashboard') }}" class="logo">Agri-Mart Admin</a>
+            <nav>
+                <a href="{{ url_for('index') }}">View Store</a>
+                <a href="{{ url_for('add_product') }}" class="btn-accent">+ Add Product</a>
+                <a href="{{ url_for('logout') }}">Logout</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2 class="section-title">Admin Dashboard Overview</h2>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <span class="stat-label">Total Products</span>
+                <span class="stat-value">{{ total_products }}</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Total Orders</span>
+                <span class="stat-value">{{ total_orders }}</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Total Customers</span>
+                <span class="stat-value">{{ total_customers }}</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Total Sales</span>
+                <span class="stat-value">₹{{ total_sales }}</span>
+            </div>
+        </div>
+
+        <div class="section-header">
+            <h3 class="section-title">Manage Products</h3>
+            <a href="{{ url_for('add_product') }}" class="btn-primary">+ Add New Product</a>
+        </div>
+
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Photo</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in products %}
+                    <tr>
+                        <td>#{{ p['id'] }}</td>
+                        <td>
+                            {% if p['image'] and (p['image'].startswith('http://') or p['image'].startswith('https://')) %}
+                                <img src="{{ p['image'] }}" alt="{{ p['name'] }}" class="thumb-img">
+                            {% elif p['image'] %}
+                                <img src="{{ url_for('static', filename=p['image']) }}" alt="{{ p['name'] }}" class="thumb-img">
+                            {% else %}
+                                <span class="muted-text">No Photo</span>
+                            {% endif %}
+                        </td>
+                        <td><strong>{{ p['name'] }}</strong></td>
+                        <td>{{ p['category'] }}</td>
+                        <td>₹{{ p['price'] }} / {{ p['unit'] }}</td>
+                        <td>{{ p['stock'] }} {{ p['unit'] }}</td>
+                        <td class="action-cell">
+                            <a href="{{ url_for('edit_product', product_id=p['id']) }}" class="btn-edit">Edit</a>
+                            <form method="POST" action="{{ url_for('delete_product', product_id=p['id']) }}" style="display:inline;" onsubmit="return confirm('Delete this product?');">
+                                <button type="submit" class="btn-delete">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <h3 class="section-title" id="all-orders">All Customer Orders ({{ orders_with_items|length }})</h3>
+        {% if orders_with_items %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Customer</th>
+                        <th>Address & Phone</th>
+                        <th>Ordered Items</th>
+                        <th>Payment</th>
+                        <th>Total</th>
+                        <th>Status & Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in orders_with_items %}
+                        {% set o = entry['order'] %}
+                        <tr>
+                            <td>#{{ o['id'] }}<div class="muted-text" style="font-size:0.78rem;">{{ o['created_at'] }}</div></td>
+                            <td><strong>{{ o['customer_name'] }}</strong></td>
+                            <td>
+                                <div>{{ o['shipping_address'] }}</div>
+                                <div class="muted-text">📞 {{ o['phone'] }}</div>
+                            </td>
+                            <td>
+                                {% for it in entry['items'] %}
+                                    <div style="font-size:0.88rem;">• {{ it['product_name'] }} ({{ it['quantity'] }} × ₹{{ it['price'] }})</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                <strong>{{ o['payment_method'] or 'Cash on Delivery (COD)' }}</strong>
+                                {% if o['payment_details'] %}<div class="muted-text">{{ o['payment_details'] }}</div>{% endif %}
+                            </td>
+                            <td><strong>₹{{ o['total_amount'] }}</strong></td>
+                            <td>
+                                <span class="badge {% if o['status'] == 'Cancelled' %}badge-cancelled{% elif o['status'] == 'Delivered' %}badge-delivered{% endif %}">
+                                    {{ o['status'] }}
+                                </span>
+                                <form method="POST" action="{{ url_for('admin_update_order_status', order_id=o['id']) }}" style="display:flex;gap:6px;margin-top:6px;">
+                                    <select name="status" style="padding:4px 6px;border-radius:5px;border:1px solid #ccc;font-size:0.82rem;">
+                                        {% for st in ['Placed', 'Shipped', 'Delivered', 'Cancelled'] %}
+                                            <option value="{{ st }}" {% if o['status'] == st %}selected{% endif %}>{{ st }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <button type="submit" class="btn-edit" style="padding:4px 8px;font-size:0.8rem;">Save</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state"><p>No orders placed yet.</p></div>
+        {% endif %}
+
+        <h3 class="section-title" id="all-customers">Registered Customers ({{ customers|length }})</h3>
+        {% if customers %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Customer Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Address</th>
+                        <th>Total Orders</th>
+                        <th>Total Spent</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in customers %}
+                        <tr>
+                            <td>#{{ c['id'] }}</td>
+                            <td><strong>{{ c['name'] }}</strong></td>
+                            <td>{{ c['email'] }}</td>
+                            <td>{{ c['phone'] or '—' }}</td>
+                            <td>{{ c['address'] or '—' }}</td>
+                            <td>{{ c['order_count'] }}</td>
+                            <td><strong>₹{{ "%.2f"|format(c['total_spent']) }}</strong></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state"><p>No customers registered yet.</p></div>
+        {% endif %}
+    </main>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

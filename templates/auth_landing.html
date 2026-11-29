@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agri-Mart | Login & Registration</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-body">
+    <header class="navbar">
+        <div class="container nav-content">
+            <a href="{{ url_for('index') }}" class="logo">🌾 Agri-Mart</a>
+            <nav>
+                <a href="{{ url_for('login') }}">Customer Login</a>
+                <a href="{{ url_for('register') }}" class="btn-accent">Register</a>
+                <a href="{{ url_for('admin_login') }}" class="admin-link">Admin Login</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container auth-hero-wrapper">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="auth-split-grid">
+            <div class="auth-intro reveal-up">
+                <span class="pill-tag">🌱 Fresh Farm Produce & Agri-Inputs</span>
+                <h1>Welcome to <span class="highlight-green">Agri-Mart</span></h1>
+                <p class="auth-lead">
+                    Direct online agricultural marketplace connecting farmers and customers with fresh crops, certified seeds, and organic fertilizers.
+                </p>
+                <div class="auth-highlights">
+                    <div class="highlight-item">✅ Farm-fresh vegetables, fruits & grains</div>
+                    <div class="highlight-item">✅ Transparent pricing & instant cart checkout</div>
+                    <div class="highlight-item">✅ Live order history & saved delivery profile</div>
+                </div>
+            </div>
+
+            <div class="auth-card reveal-up delay-1">
+                <div class="auth-tabs">
+                    <button type="button" class="auth-tab active" data-target="login-panel">Customer Login</button>
+                    <button type="button" class="auth-tab" data-target="register-panel">New Registration</button>
+                </div>
+
+                <div id="login-panel" class="auth-panel active">
+                    <form method="POST" action="{{ url_for('login') }}" class="card-form no-shadow">
+                        <label>Email Address *</label>
+                        <input type="email" name="email" required placeholder="Enter your email">
+
+                        <label>Password *</label>
+                        <input type="password" name="password" required placeholder="Enter your password">
+
+                        <button type="submit" class="btn-primary full-width">Login & Continue &rarr;</button>
+                    </form>
+                    <p class="form-footer muted-text">
+                        Admin user? <a href="{{ url_for('admin_login') }}">Login to Admin Panel</a>
+                    </p>
+                </div>
+
+                <div id="register-panel" class="auth-panel">
+                    <form method="POST" action="{{ url_for('register') }}" class="card-form no-shadow">
+                        <label>Full Name *</label>
+                        <input type="text" name="name" required placeholder="Enter full name">
+
+                        <label>Email Address *</label>
+                        <input type="email" name="email" required placeholder="you@example.com">
+
+                        <label>Password *</label>
+                        <input type="password" name="password" required placeholder="Create password">
+
+                        <label>Phone Number</label>
+                        <input type="text" name="phone" placeholder="e.g., 9876543210">
+
+                        <label>Delivery Address</label>
+                        <textarea name="address" rows="2" placeholder="Street, City, State, PIN"></textarea>
+
+                        <button type="submit" class="btn-primary full-width">Register & Enter &rarr;</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Agri-Mart | Online Agricultural Marketplace</p>
+    </footer>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
