@@ -696,6 +696,13 @@ def add_product():
 
     return render_template("product_form.html", action="Add", product=None)
 
+def resolve_product_image(file_storage, image_url, existing_image=""):
+    uploaded = save_uploaded_image(file_storage)
+    if uploaded:
+        return uploaded
+    if image_url:
+        return image_url
+    return existing_image or ""
 
 @app.route("/admin/products/edit/<int:product_id>", methods=["GET", "POST"])
 @admin_required
@@ -715,14 +722,26 @@ def edit_product(product_id):
             unit = request.form.get("unit", "kg").strip()
             description = request.form.get("description", "").strip()
             image_url = request.form.get("image_url", "").strip()
-            uploaded = save_uploaded_image(request.files.get("image_file"))
-            image_path = uploaded or (image_url if image_url else (product["image"] or ""))
+            file_storage = request.files.get("image_file")
+
+            if _is_vercel() and file_storage and file_storage.filename and not image_url:
+                flash("File uploads aren't saved on Vercel—please enter a direct Image URL instead.", "info")
+
+            image_path = resolve_product_image(
+                file_storage=file_storage,
+                image_url=image_url,
+                existing_image=product.get("image") or "",
+            )
 
             try:
                 price = float(request.form.get("price", 0))
                 stock = int(request.form.get("stock", 0))
             except ValueError:
                 flash("Invalid price or stock value.", "error")
+                return redirect(url_for("edit_product", product_id=product_id))
+
+            if not name or not category or price <= 0 or stock < 0:
+                flash("Please provide valid product details.", "error")
                 return redirect(url_for("edit_product", product_id=product_id))
 
             cursor.execute(
